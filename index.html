@@ -39,7 +39,7 @@ window.LH={EMOJI:['❤️','👏','😂','😮','🔥','🙋']};
 (function(){
 const local=/^(localhost|127\.0\.0\.1)$/.test(location.hostname)||location.protocol==='file:';
 const test=local&&new URLSearchParams(location.search).get('broker');
-const BROKERS=test?[test]:['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'];
+const BROKERS=test?[test]:['wss://mqtt.eclipseprojects.io:443/mqtt','wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'];
 const rnd=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[b%31]).join('');
 function join(room,role,onMsg,onState){
  const base='ntin-live-hearts/v1/'+room, sub=base+(role==='host'?'/up':'/down'), pub=base+(role==='host'?'/down':'/up');
