@@ -22,15 +22,21 @@ input::placeholder{color:#85635f}
 .go{height:50px;padding:0 20px;border:0;border-radius:14px;background:#c92a45;color:#fff;font:600 16px/1 inherit;font-family:inherit;white-space:nowrap}
 .go:disabled,input:disabled{opacity:.5}
 #note{min-height:24px;margin:8px 2px 0;font-size:14px;color:#6b4a47}#note.bad{color:#a81c34;font-weight:600}
+#ph{display:flex;gap:8px;overflow-x:auto;margin:12px -18px 0;padding:0 18px;scrollbar-width:none}#ph::-webkit-scrollbar{display:none}
+#ph button{flex:none;height:42px;padding:0 15px;border:1.5px solid #d9b5ad;border-radius:21px;background:#fff;color:inherit;font:inherit;touch-action:manipulation}#ph button:active{background:#ffd9d0}#ph button:disabled{opacity:.5}
+#me{border:0;background:none;padding:6px 0;font:inherit;color:inherit;text-decoration:underline;text-underline-offset:3px;max-width:40vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.box{margin:auto 0}.box h1{font-size:28px;margin:0 0 6px}.box p{margin:0 0 8px}
 #join{margin:auto 0}#join h1{font-size:28px;margin:0 0 6px}#join p{margin:0 0 8px}#code{text-transform:uppercase;letter-spacing:.2em;font-size:20px}
 </style></head><body><main>
 <section id="join" hidden><h1>現場送愛心</h1><p>輸入投影幕上的 6 碼代碼。</p><form id="jf"><input id="code" maxlength="6" autocomplete="off" autocapitalize="characters" aria-label="代碼"><button class="go">加入</button></form></section>
+<section id="nick" class="box" hidden><h1>怎麼稱呼你？</h1><p>暱稱會和留言一起出現在投影幕上，不填就顯示匿名。</p><form id="nf"><input id="nn" maxlength="12" placeholder="暱稱" autocomplete="off" enterkeyhint="done" aria-label="暱稱"><button class="go">進入</button></form></section>
 <div id="live" hidden style="display:contents">
-<header><span id="st" role="status">連線中</span><span>代碼 <b id="rm"></b></span></header>
+<header><span id="st" role="status">連線中</span><button id="me" aria-label="修改暱稱"></button><span>代碼 <b id="rm"></b></span></header>
 <div id="pad"><button id="heart" aria-label="送愛心"><svg viewBox="0 0 100 100"><path d="M50 90C20 68 6 52 6 32 6 18 17 9 29 9c9 0 17 5 21 13C54 14 62 9 71 9c12 0 23 9 23 23 0 20-14 36-44 58z" fill="#e5384f"/><path d="M20 32c0-7 5-11 11-11" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="5" stroke-linecap="round"/></svg></button></div>
 <div id="em"></div>
+<div id="ph"></div>
 <form id="mf"><input id="tx" maxlength="40" placeholder="留言給台上的人" autocomplete="off" enterkeyhint="send" aria-label="留言"><button class="go" id="sb">送出</button></form>
-<div id="note" role="status">留言不記名，會直接出現在投影幕上。</div></div>
+<div id="note" role="status">留言會直接出現在投影幕上。</div></div>
 </main>
 <script>
 window.LH={EMOJI:['❤️','👏','😂','😮','🔥','🙋']};
@@ -64,30 +70,41 @@ window.LHNet={join,rnd};
 </script>
 <script>
 const $=i=>document.getElementById(i);
+let nick='',hello=()=>{};
 let room=(location.hash.slice(1)||new URLSearchParams(location.search).get('r')||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 if(room.length!==6){$('join').hidden=false;$('live').remove();$('jf').onsubmit=e=>{e.preventDefault();const c=$('code').value.trim().toUpperCase();if(/^[A-Z0-9]{6}$/.test(c)){location.hash=c;location.reload();}};}
-else{$('live').hidden=false;$('rm').textContent=room;start();}
+else{$('rm').textContent=room;let k=null;try{k=localStorage.getItem('lh-nick')}catch(e){} let go=false;
+ const enter=()=>{$('nick').hidden=true;$('live').hidden=false;$('live').style.display='contents';$('me').textContent=nick||'匿名';if(!go){go=true;start();}else hello();};
+ $('nf').onsubmit=e=>{e.preventDefault();nick=$('nn').value.trim();try{localStorage.setItem('lh-nick',nick)}catch(e){} $('nn').blur();enter();};
+ $('me').onclick=()=>{$('live').style.display='none';$('nick').hidden=false;$('nn').value=nick;$('nn').focus();};
+ $('live').style.display='none';$('nn').value=k||'';$('nick').hidden=false;}
 addEventListener('hashchange',()=>location.reload());
 function start(){
  let id;try{id=localStorage.getItem('lh-id')}catch(e){} if(!id){id=LHNet.rnd(12);try{localStorage.setItem('lh-id',id)}catch(e){}}
- let last=0,msgOn=true,pend={},cool=0,wait=null;
- const DEF='留言不記名，會直接出現在投影幕上。';
+ let last=0,msgOn=true,pend={},cool=0,wait=null,was=false,phk='';
+ const DEF='留言會直接出現在投影幕上。';
  const WHY={word:'這則留言含有不適當的字詞，沒有送出。',link:'留言不能放連結。',personal:'留言不能放電話或證號。',long:'留言最多 40 個字。',muted:'多次送出不適當留言，5 分鐘內不能留言。',off:'主持人暫停了留言。'};
  const note=(t,b)=>{$('note').textContent=t;$('note').className=b?'bad':'';};
- const net=LHNet.join(room,'aud',d=>{
+ let net;net=LHNet.join(room,'aud',d=>{
   if(d.hb){last=Date.now(); if(msgOn!==!!d.msg){msgOn=!!d.msg;note(msgOn?DEF:WHY.off);} ui();}
+  if(d.nb===id)note('這個暱稱不適合，會先顯示匿名。點上方名字可以修改。',true);
+  if(d.hb&&Array.isArray(d.ph))phrases(d.ph);
   if(d.ack&&d.to===id&&wait===d.ack){wait=null; d.ok?note('已出現在投影幕上。'):note(WHY[d.why]||'沒有送出。',true);}
  },()=>ui());
- function ui(){const on=Date.now()-last<13000;$('st').className=on?'on':'';$('st').textContent=on?'已連線':net&&net.up()?'等待報告端開啟':'連線中';$('tx').disabled=$('sb').disabled=!on||!msgOn;}
+ function ui(){const on=Date.now()-last<13000;$('st').className=on?'on':'';$('st').textContent=on?'已連線':net&&net.up()?'等待報告端開啟':'連線中';const no=!on||!msgOn;$('tx').disabled=$('sb').disabled=no;for(const b of $('ph').children)b.disabled=no;if(on&&!was)hello();was=on;}
  setInterval(ui,1500);ui();
  function tap(e,el){pend[e]=(pend[e]||0)+1; const r=el.getBoundingClientRect(),p=$('pad').getBoundingClientRect(),f=document.createElement('span');f.className='f';f.textContent=e;
   f.style.cssText=`left:${r.left-p.left+r.width/2-17+(Math.random()-.5)*r.width*.5}px;top:${Math.min(r.top-p.top+20,p.height-40)}px;--x:${(Math.random()-.5)*110}px`;f.onanimationend=()=>f.remove();$('pad').append(f);navigator.vibrate&&navigator.vibrate(8);}
  $('heart').onclick=()=>tap('❤️',$('heart'));
  LH.EMOJI.slice(1).forEach(e=>{const b=document.createElement('button');b.type='button';b.textContent=e;b.setAttribute('aria-label',({'👏':'拍手','😂':'笑','😮':'驚訝','🔥':'很棒','🙋':'我有問題'})[e]);b.onclick=()=>tap(e,b);$('em').append(b);});
- setInterval(()=>{if(!Object.keys(pend).length)return;const r=pend;pend={};for(const k in r)r[k]=Math.min(r[k],10);net.send({c:id,i:LHNet.rnd(8),r});},400);
- $('mf').onsubmit=e=>{e.preventDefault();const v=$('tx').value.trim();if(!v)return;
+ setInterval(()=>{if(!Object.keys(pend).length)return;const r=pend;pend={};for(const k in r)r[k]=Math.min(r[k],10);net.send({c:id,n:nick,i:LHNet.rnd(8),r});},400);
+ hello=()=>net.send({c:id,n:nick,i:LHNet.rnd(8),j:1});
+ $('mf').onsubmit=e=>{e.preventDefault();say($('tx').value.trim(),true);};
+ function phrases(a){const k=JSON.stringify(a);if(k===phk)return;phk=k;$('ph').replaceChildren(...a.slice(0,10).map(t=>{const b=document.createElement('button');b.type='button';b.textContent=String(t).slice(0,20);b.onclick=()=>say(b.textContent);return b;}));$('ph').hidden=!a.length;}
+ phrases(['報得太好了吧','太優秀了','讚讚','講得好清楚','學到了','辛苦了']);
+ function say(v,typed){if(!v)return;
   if(Date.now()<cool){note('請等幾秒再留言。',true);return;} cool=Date.now()+3000; const i=wait=LHNet.rnd(8);
-  if(!net.send({c:id,i,m:v})){note('目前沒有連線，請稍後再送。',true);return;} $('tx').value='';note('傳送中');
-  setTimeout(()=>{if(wait===i){wait=null;note('沒有收到投影端回應，請再送一次。',true);}},6000);};
+  if(!net.send({c:id,n:nick,i,m:v})){note('目前沒有連線，請稍後再送。',true);return;} if(typed)$('tx').value='';note('傳送中');
+  setTimeout(()=>{if(wait===i){wait=null;note('沒有收到投影端回應，請再送一次。',true);}},6000);}
 }
 </script></body></html>
