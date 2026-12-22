@@ -1,0 +1,93 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="robots" content="noindex"><meta name="theme-color" content="#fff3ee"><title>現場送愛心</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+body{background:#fff3ee;color:#2b1b1e;font:16px/1.5 "PingFang TC","Noto Sans TC","Microsoft JhengHei UI",sans-serif;overflow:hidden}
+main{height:100dvh;max-width:520px;margin:auto;display:flex;flex-direction:column;padding:calc(14px + env(safe-area-inset-top)) 18px calc(14px + env(safe-area-inset-bottom))}
+header{display:flex;justify-content:space-between;align-items:center;font-size:15px}
+#st::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:#b98a86;margin-right:7px}
+#st.on::before{background:#2e8b57}
+#pad{flex:1;min-height:150px;position:relative;display:grid;place-items:center;touch-action:manipulation}
+#heart{border:0;background:none;padding:0;width:min(62vw,270px,38dvh);aspect-ratio:1;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#heart svg{width:100%;height:100%;display:block;transition:transform .09s}#heart:active svg{transform:scale(.88)}
+#heart:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #2b1b1e;outline-offset:3px;border-radius:14px}
+.f{position:absolute;pointer-events:none;font-size:34px;animation:f 1.3s ease-out forwards}
+@keyframes f{to{transform:translate(var(--x),-190px) scale(1.2);opacity:0}}
+#em{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+#em button{height:58px;border:0;border-radius:16px;background:#fff;font-size:29px;touch-action:manipulation;user-select:none;-webkit-user-select:none}#em button:active{background:#ffd9d0}
+form{display:flex;gap:8px;margin-top:12px}
+input{flex:1;min-width:0;height:50px;border:1.5px solid #d9b5ad;border-radius:14px;padding:0 14px;font:inherit;background:#fff;color:inherit}
+input::placeholder{color:#85635f}
+.go{height:50px;padding:0 20px;border:0;border-radius:14px;background:#c92a45;color:#fff;font:600 16px/1 inherit;font-family:inherit;white-space:nowrap}
+.go:disabled,input:disabled{opacity:.5}
+#note{min-height:24px;margin:8px 2px 0;font-size:14px;color:#6b4a47}#note.bad{color:#a81c34;font-weight:600}
+#join{margin:auto 0}#join h1{font-size:28px;margin:0 0 6px}#join p{margin:0 0 8px}#code{text-transform:uppercase;letter-spacing:.2em;font-size:20px}
+</style></head><body><main>
+<section id="join" hidden><h1>現場送愛心</h1><p>輸入投影幕上的 6 碼代碼。</p><form id="jf"><input id="code" maxlength="6" autocomplete="off" autocapitalize="characters" aria-label="代碼"><button class="go">加入</button></form></section>
+<div id="live" hidden style="display:contents">
+<header><span id="st" role="status">連線中</span><span>代碼 <b id="rm"></b></span></header>
+<div id="pad"><button id="heart" aria-label="送愛心"><svg viewBox="0 0 100 100"><path d="M50 90C20 68 6 52 6 32 6 18 17 9 29 9c9 0 17 5 21 13C54 14 62 9 71 9c12 0 23 9 23 23 0 20-14 36-44 58z" fill="#e5384f"/><path d="M20 32c0-7 5-11 11-11" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="5" stroke-linecap="round"/></svg></button></div>
+<div id="em"></div>
+<form id="mf"><input id="tx" maxlength="40" placeholder="留言給台上的人" autocomplete="off" enterkeyhint="send" aria-label="留言"><button class="go" id="sb">送出</button></form>
+<div id="note" role="status">留言不記名，會直接出現在投影幕上。</div></div>
+</main>
+<script>
+window.LH={EMOJI:['❤️','👏','😂','😮','🔥','🙋']};
+</script><script src="https://cdn.jsdelivr.net/npm/mqtt@5.18.0/dist/mqtt.min.js" integrity="sha384-fPaUMi3iVOFDLUr6NLsuH7txZoGCxmmPYGMA00IgHv50R98C91hlsgiFF7MR08iR" crossorigin="anonymous"></script><script>
+/* 連線：報告端與手機端同時連上數個公共即時通道，任何一個通就能用。 */
+(function(){
+const local=/^(localhost|127\.0\.0\.1)$/.test(location.hostname)||location.protocol==='file:';
+const test=local&&new URLSearchParams(location.search).get('broker');
+const BROKERS=test?[test]:['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'];
+const rnd=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[b%31]).join('');
+function join(room,role,onMsg,onState){
+ const base='ntin-live-hearts/v1/'+room, sub=base+(role==='host'?'/up':'/down'), pub=base+(role==='host'?'/down':'/up');
+ const conns=BROKERS.map(url=>{
+  const c=mqtt.connect(url,{clientId:'lh'+rnd(14),keepalive:30,reconnectPeriod:4000,connectTimeout:9000,clean:true});
+  const o={c,url,seen:0};
+  c.on('connect',()=>{c.subscribe(sub,{qos:0});onState&&onState();});
+  c.on('close',()=>onState&&onState()); c.on('error',()=>{});
+  c.on('message',(t,p)=>{ if(p.length>1500) return; let d; try{d=JSON.parse(p.toString())}catch(e){return}
+   if(!d||typeof d!=='object') return; o.seen=Date.now(); onMsg(d); });
+  return o;});
+ return {
+  up:()=>conns.filter(o=>o.c.connected).length,
+  send(d){const s=JSON.stringify(d); let live=conns.filter(o=>o.c.connected);
+   if(role!=='host'){const heard=live.filter(o=>Date.now()-o.seen<13000); if(heard.length) live=heard.slice(0,2);}
+   live.forEach(o=>o.c.publish(pub,s,{qos:0})); return live.length;},
+  end(){conns.forEach(o=>o.c.end(true));}
+ };
+}
+window.LHNet={join,rnd};
+})();
+</script>
+<script>
+const $=i=>document.getElementById(i);
+let room=(location.hash.slice(1)||new URLSearchParams(location.search).get('r')||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+if(room.length!==6){$('join').hidden=false;$('live').remove();$('jf').onsubmit=e=>{e.preventDefault();const c=$('code').value.trim().toUpperCase();if(/^[A-Z0-9]{6}$/.test(c)){location.hash=c;location.reload();}};}
+else{$('live').hidden=false;$('rm').textContent=room;start();}
+addEventListener('hashchange',()=>location.reload());
+function start(){
+ let id;try{id=localStorage.getItem('lh-id')}catch(e){} if(!id){id=LHNet.rnd(12);try{localStorage.setItem('lh-id',id)}catch(e){}}
+ let last=0,msgOn=true,pend={},cool=0,wait=null;
+ const DEF='留言不記名，會直接出現在投影幕上。';
+ const WHY={word:'這則留言含有不適當的字詞，沒有送出。',link:'留言不能放連結。',personal:'留言不能放電話或證號。',long:'留言最多 40 個字。',muted:'多次送出不適當留言，5 分鐘內不能留言。',off:'主持人暫停了留言。'};
+ const note=(t,b)=>{$('note').textContent=t;$('note').className=b?'bad':'';};
+ const net=LHNet.join(room,'aud',d=>{
+  if(d.hb){last=Date.now(); if(msgOn!==!!d.msg){msgOn=!!d.msg;note(msgOn?DEF:WHY.off);} ui();}
+  if(d.ack&&d.to===id&&wait===d.ack){wait=null; d.ok?note('已出現在投影幕上。'):note(WHY[d.why]||'沒有送出。',true);}
+ },()=>ui());
+ function ui(){const on=Date.now()-last<13000;$('st').className=on?'on':'';$('st').textContent=on?'已連線':net&&net.up()?'等待報告端開啟':'連線中';$('tx').disabled=$('sb').disabled=!on||!msgOn;}
+ setInterval(ui,1500);ui();
+ function tap(e,el){pend[e]=(pend[e]||0)+1; const r=el.getBoundingClientRect(),p=$('pad').getBoundingClientRect(),f=document.createElement('span');f.className='f';f.textContent=e;
+  f.style.cssText=`left:${r.left-p.left+r.width/2-17+(Math.random()-.5)*r.width*.5}px;top:${Math.min(r.top-p.top+20,p.height-40)}px;--x:${(Math.random()-.5)*110}px`;f.onanimationend=()=>f.remove();$('pad').append(f);navigator.vibrate&&navigator.vibrate(8);}
+ $('heart').onclick=()=>tap('❤️',$('heart'));
+ LH.EMOJI.slice(1).forEach(e=>{const b=document.createElement('button');b.type='button';b.textContent=e;b.setAttribute('aria-label',({'👏':'拍手','😂':'笑','😮':'驚訝','🔥':'很棒','🙋':'我有問題'})[e]);b.onclick=()=>tap(e,b);$('em').append(b);});
+ setInterval(()=>{if(!Object.keys(pend).length)return;const r=pend;pend={};for(const k in r)r[k]=Math.min(r[k],10);net.send({c:id,i:LHNet.rnd(8),r});},400);
+ $('mf').onsubmit=e=>{e.preventDefault();const v=$('tx').value.trim();if(!v)return;
+  if(Date.now()<cool){note('請等幾秒再留言。',true);return;} cool=Date.now()+3000; const i=wait=LHNet.rnd(8);
+  if(!net.send({c:id,i,m:v})){note('目前沒有連線，請稍後再送。',true);return;} $('tx').value='';note('傳送中');
+  setTimeout(()=>{if(wait===i){wait=null;note('沒有收到投影端回應，請再送一次。',true);}},6000);};
+}
+</script></body></html>
